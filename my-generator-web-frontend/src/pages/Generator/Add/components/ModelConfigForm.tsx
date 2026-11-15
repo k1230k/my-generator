@@ -90,7 +90,7 @@ export default (props: Props) => {
                                             <Form.Item label="组名" name={[field.name, 'groupName']}>
                                                 <Input />
                                             </Form.Item>
-                                            <Form.Item label="类型" name={[field.name, 'type']}>
+                                            <Form.Item label="(分组内部类的)类型" name={[field.name, 'type']}>
                                                 <Input />
                                             </Form.Item>
                                             <Form.Item label="条件" name={[field.name, 'condition']}>

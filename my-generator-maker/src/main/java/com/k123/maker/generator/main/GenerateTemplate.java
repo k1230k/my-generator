@@ -23,8 +23,15 @@ public class GenerateTemplate {
         System.out.println(meta);
 
         //输出根路径
+        //user.dir工作目录，此maker项目打jar包被其他项目引入后运行到这里得到是此处的（其他项目）的根目录，而非这个jar包的。
         String projectPath = System.getProperty("user.dir");
         String outputPath = projectPath + File.separator + "generated" + File.separator + meta.getName();
+
+         doGenerate(meta, outputPath);
+    }
+
+    public void doGenerate(Meta meta, String outputPath) throws TemplateException, IOException, InterruptedException {
+        System.out.println(meta);
 
         if (!FileUtil.exist(outputPath)) {
             FileUtil.mkdir(outputPath);
@@ -47,9 +54,8 @@ public class GenerateTemplate {
 
         //5、生成精简版程序
         //(项目运行只需要这些就可以)
-        String distPath = buildDist(outputPath, shellOutputFilePath, jarPath, sourceCopyDestPath);
+        buildDist(outputPath, shellOutputFilePath, jarPath, sourceCopyDestPath);
     }
-
 
     protected String copySource(Meta meta, String outputPath) {
         String sourceRootPath = meta.getFileConfig().getSourceRootPath();
@@ -60,8 +66,7 @@ public class GenerateTemplate {
 
     protected void generateCode(Meta meta, String outputPath) throws IOException, TemplateException {
         //读取 resources 目录
-        ClassPathResource classPathResource = new ClassPathResource("");
-        String inputResourcePath = classPathResource.getAbsolutePath();
+        String inputResourcePath = "";
 
         //java包的基础路径
         String outputBasePackage = meta.getBasePackage();

@@ -12,6 +12,7 @@ public class FileGenerator {
         //先进行静态文件的拷贝
 
         //构建源目录和目标目录
+        //windows下得到的是带盘符的绝对路径
         String projectPath = System.getProperty("user.dir");
         System.out.println("当前项目路径: " + projectPath);
         File parentFile = new File(projectPath).getParentFile();

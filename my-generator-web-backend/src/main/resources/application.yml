@@ -3,7 +3,7 @@
 # @from <a href="https://yupi.icu">编程导航知识星球</a>
 spring:
   application:
-    name: springboot-init
+    name: my-generator-web-backend
   # 默认 dev 环境
   profiles:
     active: dev
@@ -39,6 +39,8 @@ spring:
       # 大小限制
       max-file-size: 10MB
 server:
+#  监听本机所有网卡，不写的话默认也是0.0.0.0
+#  若写127.0.0.1只能本机访问
   address: 0.0.0.0
   port: 8120
   servlet:
@@ -56,7 +58,7 @@ mybatis-plus:
       logic-delete-field: isDelete # 全局逻辑删除的实体字段名
       logic-delete-value: 1 # 逻辑已删除值（默认为 1）
       logic-not-delete-value: 0 # 逻辑未删除值（默认为 0）
-# 对象存储
+# 腾讯云COS对象存储
 # todo 需替换配置
 cos:
   client:
@@ -64,10 +66,21 @@ cos:
     secretKey: xxx
     region: xxx
     bucket: giao
+
   # todo 需替换配置
   open:
     appId: xxx
     appSecret: xxx
+
+#阿里云OSS对象存储
+oss:
+  client:
+    accessKeyId:
+    accessKeySecret:
+    endpoint: oss-cn-hangzhou.aliyuncs.com
+    region: cn-hangzhou
+    bucketName: tliask
+
 
 # 接口文档配置
 knife4j:
@@ -79,4 +92,4 @@ knife4j:
       default:
         api-rule: package
         api-rule-resources:
-          - com.yupi.web.controller
+          - com.k123.web.controller

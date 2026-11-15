@@ -6,6 +6,7 @@ generated
 target
 my-generator.iml
 my-generator-basic.iml
+my-generator-web-backend/src/main/resources/application-local.yml
 
 
 
