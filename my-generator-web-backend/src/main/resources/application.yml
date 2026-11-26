@@ -2,6 +2,8 @@
 # @author <a href="https://github.com/liyupi">程序员鱼皮</a>
 # @from <a href="https://yupi.icu">编程导航知识星球</a>
 spring:
+  jackson:
+    default-property-inclusion: non_null
   application:
     name: my-generator-web-backend
   # 默认 dev 环境
@@ -25,30 +27,41 @@ spring:
     username: root
     password: 111111
   # Redis 配置
-  # todo 需替换配置，然后取消注释
-  #  redis:
-  #    database: 1
-  #    host: localhost
-  #    port: 6379
-  #    timeout: 5000
-  #    password: 123456
+  redis:
+    database: 0
+    host: 192.168.226.101
+    port: 6379
+    timeout: 5000
+    password: 123321
 
   # 文件上传
   servlet:
     multipart:
       # 大小限制
       max-file-size: 10MB
+#SpringBoot内嵌Web容器（此处Tomcat）的全局配置，管的是：
+#HTTP请求怎么接入、端口、访问地址、接口前缀、Cookie、连接线程，这些网络入口规则
 server:
 #  监听本机所有网卡，不写的话默认也是0.0.0.0
 #  若写127.0.0.1只能本机访问
   address: 0.0.0.0
   port: 8120
+  #servlet用于处理web请求的服务器端组件
   servlet:
     context-path: /api
     # cookie 30 天过期
     session:
       cookie:
         max-age: 2592000
+  tomcat:
+    #客人
+    max-connections: 100000
+    #服务员
+    threads:
+      max: 500
+    #排队区域
+    accept-count: 1000
+
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: false
@@ -93,3 +106,27 @@ knife4j:
         api-rule: package
         api-rule-resources:
           - com.k123.web.controller
+# xxl-job 配置
+xxl:
+  job:
+    admin:
+      # xxl-job admin address list, such as "http://address" or "http://address01,http://address02"
+      addresses: http://127.0.0.1:8080/xxl-job-admin
+      timeout: 3
+    # xxl-job, access token
+    accessToken: default_token
+    executor:
+      # xxl-job executor appname
+      appname: my-generator-web-backend
+      # xxl-job executor registry-address: default use address to registry , otherwise use ip:port if address is null
+      address:
+      # xxl-job executor server-info（执行器就是使用xxl-job的项目中的）
+      ip:
+      #执行器内部单独开一个端口，专门给xxl-job调度中心通信
+      port: 9999
+      # xxl-job executor log-path
+      logpath: logs/jobhandler
+      # xxl-job executor log-retention-days
+      logretentiondays: 30
+      # xxl-job executor enabled
+      enabled: true

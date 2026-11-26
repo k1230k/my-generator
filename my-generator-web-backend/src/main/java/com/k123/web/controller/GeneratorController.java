@@ -1,5 +1,6 @@
 package com.k123.web.controller;
 
+import cn.hutool.core.codec.Base64Encoder;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.RandomUtil;
@@ -7,6 +8,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.core.util.ZipUtil;
 import cn.hutool.json.JSONUtil;
 import com.aliyun.oss.model.OSSObject;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.k123.maker.generator.main.GenerateTemplate;
 import com.k123.maker.generator.main.ZipGenerator;
@@ -20,6 +22,7 @@ import com.k123.web.common.ResultUtils;
 import com.k123.web.constant.UserConstant;
 import com.k123.web.exception.BusinessException;
 import com.k123.web.exception.ThrowUtils;
+import com.k123.web.manager.CacheManager;
 import com.k123.web.manager.CosManager;
 import com.k123.web.manager.OssManager;
 import com.k123.web.model.dto.generator.*;
@@ -30,9 +33,11 @@ import com.k123.web.service.GeneratorService;
 import com.k123.web.service.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
+import javax.servlet.ServletOutputStream;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.*;
@@ -67,6 +72,10 @@ public class GeneratorController {
 
     @Resource
     private OssManager ossManager;
+
+    @Resource
+    private CacheManager cacheManager;
+
     // region 增删改查
 
     /**
@@ -99,6 +108,10 @@ public class GeneratorController {
         boolean result = generatorService.save(generator);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         long newGeneratorId = generator.getId();
+
+        //删除整页缓存
+        cacheManager.deleteByPrefix("generator:page:");
+
         return ResultUtils.success(newGeneratorId);
     }
 
@@ -124,6 +137,9 @@ public class GeneratorController {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
         }
         boolean b = generatorService.removeById(id);
+
+        //删除整页缓存
+        cacheManager.deleteByPrefix("generator:page:");
         return ResultUtils.success(b);
     }
 
@@ -158,6 +174,9 @@ public class GeneratorController {
         Generator oldGenerator = generatorService.getById(id);
         ThrowUtils.throwIf(oldGenerator == null, ErrorCode.NOT_FOUND_ERROR);
         boolean result = generatorService.updateById(generator);
+
+        //删除整页缓存
+        cacheManager.deleteByPrefix("generator:page:");
         return ResultUtils.success(result);
     }
 
@@ -214,6 +233,98 @@ public class GeneratorController {
                 generatorService.getQueryWrapper(generatorQueryRequest));
         return ResultUtils.success(generatorService.getGeneratorVOPage(generatorPage, request));
     }
+
+    /**
+     * 快速分页获取列表（封装类）
+     *
+     * @param generatorQueryRequest
+     * @param request
+     * @return
+     */
+    @PostMapping("/list/page/vo/fast")
+    public BaseResponse<Page<GeneratorVO>> listGeneratorVOByPageFast(@RequestBody GeneratorQueryRequest generatorQueryRequest, HttpServletRequest request) {
+        long current = generatorQueryRequest.getCurrent();
+        long size = generatorQueryRequest.getPageSize();
+        // 限制爬虫
+        ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
+
+        //优先从缓存中读取
+        String cacheKey = getPageCacheKey(generatorQueryRequest);
+        Object cacheValue = null;
+        try {
+            cacheValue = cacheManager.get(cacheKey);
+        } catch (RedisConnectionFailureException e) {
+            // redis 不可用，缓存失效，标记为空，直接走db
+            log.warn("Redis连接失败，跳过缓存，直接查询数据库", e);
+        }
+        if (cacheValue != null){
+            //TypeReference<>泛型目标类型标记，用于明确拿什么类型接收
+            //如果直接传Page.class，会不知道里面内容是GeneratorVO而使用LinkedHashMap万能兜底
+
+            //Page<GeneratorVO> generatorVOPage = (Page<GeneratorVO>)cacheValue;
+            return ResultUtils.success((Page<GeneratorVO>)cacheValue);
+        }
+
+//        Page<Generator> generatorPage = generatorService.page(new Page<>(current, size),
+//        generatorService.getQueryWrapper(generatorQueryRequest));
+//        Page<GeneratorVO> generatorVOPage = generatorService.getGeneratorVOPage(generatorPage, request);
+//        //减少传输的内容，加快相应速度
+//        generatorVOPage.getRecords().forEach(generatorVO -> {
+//            generatorVO.setFileConfig(null);
+//            generatorVO.setModelConfig(null);
+//        });
+//        return ResultUtils.success(generatorVOPage);
+        QueryWrapper<Generator> queryWrapper = generatorService.getQueryWrapper(generatorQueryRequest);
+        queryWrapper.select("id","name","description","tags","picture","status","userId","createTime","updateTime");
+        Page<Generator> generatorPage = generatorService.page(new Page<>(current, size), queryWrapper);
+        Page<GeneratorVO> generatorVOPage = generatorService.getGeneratorVOPage(generatorPage, request);
+
+//        //写入缓存
+        cacheManager.put(cacheKey, generatorVOPage);
+
+        return ResultUtils.success(generatorVOPage);
+    }
+
+//    /**
+//     * 快速分页获取列表（封装类）
+//     *
+//     * @param generatorQueryRequest
+//     * @param request
+//     * @return
+//     */
+//    @PostMapping("/list/page/vo/fast")
+//    public BaseResponse<Page<GeneratorVO>> listGeneratorVOByPageFast(@RequestBody GeneratorQueryRequest generatorQueryRequest,
+//                                                                     HttpServletRequest request) {
+//        long current = generatorQueryRequest.getCurrent();
+//        long size = generatorQueryRequest.getPageSize();
+//        // 优先从缓存读取
+//        String cacheKey = getPageCacheKey(generatorQueryRequest);
+//        ValueOperations<String, String> valueOperations = stringRedisTemplate.opsForValue();
+//        String cacheValue = valueOperations.get(cacheKey);
+//        if (StrUtil.isNotBlank(cacheValue)) {
+//            Page<GeneratorVO> generatorVOPage = JSONUtil.toBean(cacheValue,
+//                    new TypeReference<Page<GeneratorVO>>() {
+//                    },
+//                    false);
+//            return ResultUtils.success(generatorVOPage);
+//        }
+//
+//        // 限制爬虫
+//        ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
+//        Page<Generator> generatorPage = generatorService.page(new Page<>(current, size),
+//                generatorService.getQueryWrapper(generatorQueryRequest));
+//        Page<GeneratorVO> generatorVOPage = generatorService.getGeneratorVOPage(generatorPage, request);
+//        generatorVOPage.getRecords().forEach(generatorVO -> {
+//            generatorVO.setFileConfig(null);
+//            generatorVO.setModelConfig(null);
+//        });
+//
+//        // 写入缓存
+//        valueOperations.set(cacheKey, JSONUtil.toJsonStr(generatorVOPage), 100, TimeUnit.MINUTES);
+//        return ResultUtils.success(generatorVOPage);
+//    }
+
+
 
     /**
      * 分页获取当前用户创建的资源列表
@@ -277,6 +388,8 @@ public class GeneratorController {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
         }
         boolean result = generatorService.updateById(generator);
+        //删除缓存
+        cacheManager.deleteByPrefix("generator:page:");
         return ResultUtils.success(result);
     }
 
@@ -297,62 +410,90 @@ public class GeneratorController {
             throw new BusinessException(ErrorCode.NOT_FOUND_ERROR);
         }
 
-        String filepath = generator.getDistPath();
-        if (StrUtil.isBlank(filepath)) {
+        String distPath = generator.getDistPath();
+        if (StrUtil.isBlank(distPath)) {
             throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "产物包不存在");
         }
 
         // 追踪事件
-        log.info("用户 {} 下载了 {}", loginUser, filepath);
+        log.info("用户 {} 下载了 {}", loginUser, distPath);
+
+        // 设置响应头
+        response.setContentType("application/octet-stream;charset=UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=" + distPath);
+
+        //先看看要下载的生成器是否存在于缓存
+        String zipFilePath = getCacheFilePath(id, distPath);
+        if (FileUtil.exist(zipFilePath)){
+            log.info("使用了生成器本地缓存");
+            Files.copy(Paths.get(zipFilePath), response.getOutputStream());
+            return;
+        }
+
+
 
         //有了生成器信息后真正负责去OSS下载的代码
 //        COSObjectInputStream cosObjectInput = null;
         InputStream inputStream = null;
         ByteArrayOutputStream byteArrayOutputStream = null;
+        OSSObject ossObject = null;
         try {
             //COS版
-//            COSObject cosObject = cosManager.getObject(filepath);
+//            COSObject cosObject = cosManager.getObject(distPath);
 //            cosObjectInput = cosObject.getObjectContent();
 //            // 处理下载到的流
 //            byte[] bytes = IOUtils.toByteArray(cosObjectInput);
-//            // 设置响应头
-//            response.setContentType("application/octet-stream;charset=UTF-8");
-//            response.setHeader("Content-Disposition", "attachment; filename=" + filepath);
+//
 //            // 写入响应
 //            response.getOutputStream().write(bytes);
 //            response.getOutputStream().flush();
 //----------------------------------------------------------------------------------------------
-            //OSS版
-            OSSObject ossObject = ossManager.getObject(filepath);
+//            //OSS版
+//            OSSObject ossObject = ossManager.getObject(distPath);
+//            inputStream = ossObject.getObjectContent();
+//            byteArrayOutputStream = new ByteArrayOutputStream();
+//
+//            // 获取最终的字节数组。
+//            byte[] bytes = IOUtils.toByteArray(inputStream);
+//
+//              // 写入响应
+//            response.getOutputStream().write(bytes);
+//            response.getOutputStream().flush();
+//---------------------------------------------------------------------------------
+            //OSS版（分批
+            log.info("没有使用生成器本地缓存");
+            ossObject = ossManager.getObject(distPath);
             inputStream = ossObject.getObjectContent();
-            byteArrayOutputStream = new ByteArrayOutputStream();
-            // 读取文件内容到字节数组。
-            byte[] readBuffer = new byte[1024];
+            ServletOutputStream outputStream = null;
+
+// 读取文件内容到字节数组。
+            outputStream = response.getOutputStream();
+            byte[] readBuffer = new byte[8192];
             int bytesRead;
             while ((bytesRead = inputStream.read(readBuffer)) != -1) {
-                byteArrayOutputStream.write(readBuffer, 0, bytesRead);
+                outputStream.write(readBuffer, 0, bytesRead);
             }
-            // 获取最终的字节数组。
-            byte[] bytes = byteArrayOutputStream.toByteArray();
-            // 设置响应头
-            response.setContentType("application/octet-stream;charset=UTF-8");
-            response.setHeader("Content-Disposition", "attachment; filename=" + filepath);
-            // 写入响应
-            response.getOutputStream().write(bytes);
-            response.getOutputStream().flush();
+            outputStream.flush();
 
         } catch (Exception e) {
-            log.error("file download error, filepath = " + filepath, e);
+            log.error("file download error, distPath = " + distPath, e);
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "下载失败");
         } finally {
 //            if (cosObjectInput != null) {
 //                cosObjectInput.close();
 //            }
-            if (inputStream != null ) {
+            if (inputStream != null) {
                 inputStream.close();
             }
             if (byteArrayOutputStream != null) {
                 byteArrayOutputStream.close();
+            }
+            if (ossObject != null) {
+                try {
+                    ossObject.close();
+                } catch (IOException ex) {
+                    log.error("close ossObject error", ex);
+                }
             }
         }
     }
@@ -409,7 +550,7 @@ public class GeneratorController {
 
         //构建独立的工作空间
         String projectPath = System.getProperty("user.dir");
-            //当前工作空间目录
+        //当前工作空间目录
         String tempDirPath = String.format("%s/.temp/use/%s", projectPath, generatorId);
         //从COS下载到的压缩包要存放的路径，解压也在此处
         //直接带上压缩包名了，因为是要把流直接放进去的
@@ -550,10 +691,10 @@ public class GeneratorController {
         File unzipDisDir = ZipUtil.unzip(localZipFilePath);
 
         //4）构造 meta对象和 生成器的输出路径
-            //先得到模板文件路径
+        //先得到模板文件路径
         String sourceRootPath = unzipDisDir.getAbsolutePath();
         meta.getFileConfig().setSourceRootPath(sourceRootPath);
-            //由于这里构建meta没有用metaManager，因此值的校验需要自己调用
+        //由于这里构建meta没有用metaManager，因此值的校验需要自己调用
         MetaValidator.doValidAndFill(meta);
         String outputPath = tempDirPath + "/generated/" + meta.getName();
 
@@ -569,25 +710,94 @@ public class GeneratorController {
         //6）下载制作好的生成器压缩包
         String suffix = "-dist.zip";
         String zipFileName = meta.getName() + suffix;
-            //生成器压缩包的绝对路径
+        //生成器压缩包的绝对路径
         String distZipFilePath = outputPath + suffix;
 
         response.setContentType("application/octet-stream;charset=UTF-8");
         response.setHeader("Content-Disposition", "attachment; filename=" + zipFileName);
-            //写入响应(下面注释掉的是直接是流转二进制写入的写法）
+        //写入响应(下面注释掉的是直接是流转二进制写入的写法）
 //        response.getOutputStream().write(bytes);
 //        response.getOutputStream().flush();
-            //此处直接是文件，可以用Files.copy可以直接把文件变流入response
+        //此处直接是文件，可以用Files.copy可以直接把文件变流入response
         Files.copy(Paths.get(distZipFilePath), response.getOutputStream());
 
-            //为了防止多次调用，导致出现问题（如解压非覆盖而是直接添加）
-            //会有新老数据共存在工作目录的风险，因此需要清理
+        //为了防止多次调用，导致出现问题（如解压非覆盖而是直接添加）
+        //会有新老数据共存在工作目录的风险，因此需要清理
         //7）清理文件（此处默认JVM全局共享线程池，CPU密集型设计[开的任务少]
-            //不适合放阻塞IO任务）
+        //不适合放阻塞IO任务）
         CompletableFuture.runAsync(
                 () -> {
                     FileUtil.del(tempDirPath);
                 }
         );
     }
+
+    /**
+     * 由于读多写少
+     * 手动缓存代码生成器
+     *
+     * @param generatorCacheRequest
+     * @param request
+     * @param response
+     * @throws IOException
+     */
+    @PostMapping("/cache")
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    public void cacheGenerator(@RequestBody GeneratorCacheRequest generatorCacheRequest, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Long id = null;
+        if (generatorCacheRequest == null || (id = generatorCacheRequest.getId()) == null || id <= 0) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR);
+        }
+
+        User loginUser = userService.getLoginUser(request);
+        Generator generator = generatorService.getById(id);
+        if (generator == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR);
+        }
+
+        String distPath = generator.getDistPath();
+        if (StrUtil.isBlank(distPath)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "产物包不存在");
+        }
+
+        String zipFilePath = getCacheFilePath(id, distPath);
+
+        try {
+//            cosManager.download(distPath, zipFilePath);
+            ossManager.download(distPath, zipFilePath);
+        } catch (Exception e) {
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "生成器下载失败");
+        }
+
+        // 追踪事件
+        log.info("用户 {} 下载了 {}", loginUser, distPath);
+    }
+
+    /**
+     * 获取缓存文件路径
+     *
+     * @param id
+     * @param distPath
+     * @return
+     */
+    public String getCacheFilePath(long id, String distPath) {
+        //构建工作目录cache
+        String projectPath = System.getProperty("user.dir");
+        String tempDirPath = String.format("%s/.temp/cache/%s", projectPath, id);
+        String zipFilePath = String.format("%s/%s", tempDirPath, distPath);
+        return zipFilePath;
+    }
+
+    /**
+     * 获取分页缓存 key
+     * @param generatorQueryRequest
+     * @return
+     */
+    public static String getPageCacheKey(GeneratorQueryRequest generatorQueryRequest) {
+        String jsonStr = JSONUtil.toJsonStr(generatorQueryRequest);
+        String base64 = Base64Encoder.encode(jsonStr);
+        String key = "generator:page:" + base64;
+        return key;
+    }
+
 }

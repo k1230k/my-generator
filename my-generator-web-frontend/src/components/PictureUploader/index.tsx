@@ -38,6 +38,7 @@ const PictureUploader: React.FC<Props> = (props) => {
         // 拼接完整图片路径
         const fullPath = COS_HOST + res.data;
         onChange?.(fullPath ?? '');
+        //通知antd上传成功，并且交付fullPath
         fileObj.onSuccess(fullPath);
       } catch (e: any) {
         message.error('上传失败，' + e.message);

@@ -25,7 +25,9 @@ const GeneratorDetailPage: React.FC = () => {
   const {initialState} = useModel('@@initialState');
   const {currentUser} = initialState ?? {};
   const my = data?.userId === currentUser?.id;
-  /**
+  const [downloadLoading, setDownloadLoading] = useState<boolean>(false);
+
+    /**
    * 加载数据
    */
   const loadData = async () => {
@@ -72,29 +74,36 @@ const GeneratorDetailPage: React.FC = () => {
    */
   //A&&B&&，可以看成左结合，（A&&B）&&C，对于A&&B，A真则返回B
   const downloadButton = data.distPath && currentUser && (
-      <Button
-          icon={<DownloadOutlined />}
-          onClick={async () => {
-            const blob = await downloadGeneratorByIdUsingGet(
-                {
-                  id: data.id,
-                },
-                {
-                  //浏览器里的二进制大对象类型
-                  responseType: 'blob',
-                },
-            );
-            // 使用 file-saver 来保存文件
-            // 前端||不是返布尔值的，是返值的，A || B，A真直接返A······
-            const fullPath = data.distPath || '';
-            saveAs(blob, fullPath.substring(fullPath.lastIndexOf('/') + 1));
-          }}
-      >
-        下载
-      </Button>
-  );
+          <Button
+              icon={<DownloadOutlined />}
+              loading={downloadLoading}
+              onClick={async () => {
+                  if (downloadLoading) return;
+                  setDownloadLoading(true);
+                  try {
+                      const blob = await downloadGeneratorByIdUsingGet(
+                          {
+                              id: data.id,
+                          },
+                          {
+                              responseType: 'blob',
+                          },
+                      );
+                      const fullPath = data.distPath || '';
+                      saveAs(blob, fullPath.substring(fullPath.lastIndexOf('/') + 1));
+                  } catch (e) {
+                      message.error("下载失败");
+                  } finally {
+                      setDownloadLoading(false);
+                  }
+              }}
+          >
+              下载
+          </Button>
+      );
 
-  /**
+
+    /**
    * 编辑按钮
    */
   const editButton = my && (

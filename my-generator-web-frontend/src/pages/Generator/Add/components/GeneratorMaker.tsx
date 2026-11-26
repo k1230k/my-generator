@@ -3,7 +3,6 @@ import {makeGeneratorUsingPost} from '@/services/backend/generatorController';
 import {ProForm, ProFormItem} from '@ant-design/pro-form';
 import {Collapse, Form, message} from 'antd';
 import {saveAs} from 'file-saver';
-import {ProForm} from "@ant-design/pro-components";
 
 interface Props {
   meta: API.GeneratorAddRequest | API.GeneratorEditRequest;

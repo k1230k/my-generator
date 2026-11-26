@@ -1,4 +1,4 @@
-import { listGeneratorVoByPageUsingPost } from '@/services/backend/generatorController';
+import {listGeneratorVoByPageFastUsingPost, listGeneratorVoByPageUsingPost } from '@/services/backend/generatorController';
 import { UserOutlined } from '@ant-design/icons';
 import { PageContainer, ProFormSelect, ProFormText, QueryFilter } from '@ant-design/pro-components';
 import { Avatar, Card, Flex, Image, Input, List, message, Tabs, Tag, Typography } from 'antd';
@@ -11,7 +11,7 @@ import { history } from "@umijs/max";
  */
 const DEFAULT_PAGE_PARAMS: PageRequest = {
   current: 1,
-  pageSize: 4,
+  pageSize: 8,
   sortField: 'createTime',
   sortOrder: 'descend',
 };
@@ -35,7 +35,8 @@ const IndexPage: React.FC = () => {
   const doSearch = async () => {
     setLoading(true);
     try {
-      const res = await listGeneratorVoByPageUsingPost(searchParams);
+      const res = await listGeneratorVoByPageFastUsingPost(searchParams);
+      console.log('fast接口返回列表：', res.data?.records);
       //xx?.xx如果xx是null则返回undefined，不是则继续
       //xx?.xx.xx ?? A 如果是空，返回 A，否则返回 值
       setDataList(res.data?.records ?? []);

@@ -9,6 +9,6 @@ export const BACKEND_HOST_LOCAL = "http://localhost:8120";
 export const BACKEND_HOST_PROD = "https://yupi.icu";
 
 /**
- * COS访问地址
+ * OSS访问地址
  */
-export const COS_HOST = "https://yupi.icu";
+export const COS_HOST = "https://tliask.oss-cn-hangzhou.aliyuncs.com/";

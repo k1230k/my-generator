@@ -127,10 +127,12 @@ const GeneratorAddPage: React.FC = () => {
       values.modelConfig = {};
     }
     // 文件列表转 url
-    if (values.distPath && values.distPath.length > 0) {
-      // @ts-ignore
+    if (Array.isArray(values.distPath) && values.distPath.length > 0) {
+      // 只有是数组的时候，才取第一个的response
       values.distPath = values.distPath[0].response;
     }
+// 如果已经是字符串，直接保留，不做处理
+
 
 
     if (id) {

@@ -46,6 +46,7 @@ const FileUploader: React.FC<Props> = (props) => {
     //文件变动回调，给Dragger用的
     //有onChange函数才执行，把最新文件列表抛给父组件/Form
     onChange: ({ fileList }) => {//（{}）参数解构，antd传的对象里面拿出fileList
+      //内层下面这个onchange是一个antd组件
       onChange?.(fileList);//父组件没有传onChange时跳过此步骤（调用父组件的onChange）
       //上面是受控的用法，通过回调把fileList给外层组件
       //然后外层组件重新渲染把数据重新给FileUploader的Props里的这个value

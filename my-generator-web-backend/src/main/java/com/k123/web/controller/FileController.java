@@ -138,6 +138,7 @@ public class FileController {
 //        COSObjectInputStream cosObjectInput = null;
         InputStream inputStream = null;
         ByteArrayOutputStream byteArrayOutputStream = null;
+        OSSObject ossObject = null;
         try {
             //COS版
 //            COSObject cosObject = cosManager.getObject(filepath);
@@ -153,7 +154,7 @@ public class FileController {
 //------------------------------------------------------------------------------------------------
             //OSS版
             // ossObject包含文件所在的存储空间名称、文件名称、文件元数据以及一个输入流。
-            OSSObject ossObject = ossManager.getObject(filepath);
+            ossObject = ossManager.getObject(filepath);
             inputStream = ossObject.getObjectContent();
             byteArrayOutputStream = new ByteArrayOutputStream();
             // 读取文件内容到字节数组。
@@ -182,6 +183,13 @@ public class FileController {
             }
             if (byteArrayOutputStream != null) {
                 byteArrayOutputStream.close();
+            }
+            if (ossObject != null) {
+                try {
+                    ossObject.close();
+                } catch (IOException ex) {
+                    log.error("close ossObject error", ex);
+                }
             }
         }
     }
