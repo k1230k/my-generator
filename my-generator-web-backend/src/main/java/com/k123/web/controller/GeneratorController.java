@@ -580,7 +580,10 @@ public class GeneratorController {
                 .stream()
                 .filter(
                         file -> {
-                            return file.isFile() && "generator".equals(file.getName());
+                            //此处调用脚本，在windows中使调用.bat里的命令来运行的
+                            //但linux、mac等是直接执行generator，不用.bat
+                            //TODO linux、mac去掉此处的.bat即可
+                            return file.isFile() && "generator.bat".equals(file.getName());
                         }
                 ).findFirst()//如果有值返回这个值，如果没有则抛参数这个异常
                 .orElseThrow(RuntimeException::new);
@@ -597,6 +600,7 @@ public class GeneratorController {
         // 构造命令
         File scriptDir = scriptFile.getParentFile();
 // 注意，如果是 mac / linux 系统，要用 "./generator"
+        //TODO linux、mac系统去掉此处的replace，直接用绝对路径
         String scriptAbsolutePath = scriptFile.getAbsolutePath().replace("\\", "/");
         String[] commands = new String[]{scriptAbsolutePath, "json-generate", "--file=" + dataModelFilePath};
 

@@ -5,9 +5,11 @@ import java.io.*;
 public class JarGenerator {
 
     public static void doGenerate(String projectDir) throws InterruptedException, IOException {
+        // TODO 更换运行时的操作系统时需要变动的代码之一
         //调用 Process 类执行 Maven 打包命令
         String winMavenCommand = "mvn.cmd clean package -DskipTests=true";
-        String otherMavenCommand = "mvn.cmd clean package -DskipTests=true";
+        //linux、mac等
+        String otherMavenCommand = "mvn clean package -DskipTests=true";
         String mavenCommand = winMavenCommand;
 
         ProcessBuilder processBuilder = new ProcessBuilder(mavenCommand.split(" "));
